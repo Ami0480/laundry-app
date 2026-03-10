@@ -17,6 +17,17 @@ export interface LaundryScoreResult {
   quickDry: boolean;
 }
 
+export interface ForecastDay {
+  date: string;
+  condition: string;
+  tempMin: number;
+  tempMax: number;
+  humidity: number;
+  windSpeed: number;
+  precipitation: number;
+  score: number;
+}
+
 interface ScoreColors {
   ring: string;
   bg: string;
@@ -37,6 +48,11 @@ interface LaundryScoreCardProps {
   label?: string;
   tips?: string[];
   quickDry?: boolean;
+  loading: boolean;
+}
+
+interface ForecastCardProps {
+  days: ForecastDay[];
   loading: boolean;
 }
 
@@ -113,7 +129,6 @@ export function calcLaundryScore({
   }
 
   score = Math.max(0, Math.min(10, Math.round(score)));
-
   const label =
     score >= 8
       ? "Perfect day to hang!"
@@ -130,7 +145,7 @@ export function calcLaundryScore({
 
 // ─── Score Colour Helper ──────────────────────────────────────────────────────
 
-function scoreColor(score: number): ScoreColors {
+export function scoreColor(score: number): ScoreColors {
   if (score >= 8) return { ring: "#6BAE75", bg: "#F0F7F1", text: "#3B7A47" };
   if (score >= 6) return { ring: "#A8C070", bg: "#F5F8EE", text: "#5A7A2E" };
   if (score >= 4) return { ring: "#E2B85A", bg: "#FDF6E3", text: "#8A6A10" };
@@ -138,7 +153,16 @@ function scoreColor(score: number): ScoreColors {
   return { ring: "#C0556A", bg: "#FDEAED", text: "#7A1E2E" };
 }
 
-// ─── Animation Variants ───────────────────────────────────────────────────────
+function conditionEmoji(condition = ""): string {
+  const c = condition.toLowerCase();
+  if (c.includes("thunder")) return "⛈️";
+  if (c.includes("rain") || c.includes("drizzle")) return "🌧️";
+  if (c.includes("snow")) return "❄️";
+  if (c.includes("mist") || c.includes("fog")) return "🌫️";
+  if (c.includes("cloud")) return "☁️";
+  if (c.includes("clear")) return "☀️";
+  return "🌤️";
+}
 
 const cardVariants = {
   hidden: { opacity: 0, y: 32 },
@@ -167,11 +191,11 @@ export function WeatherCard({
 }: WeatherCardProps) {
   return (
     <motion.div
-      className="relative bg-white rounded-sm shadow-md"
+      className="relative bg-white rounded-sm"
       style={{
         padding: "1.25rem 1.25rem 2rem",
         border: "1px solid #E8E3D8",
-        boxShadow: "3px 4px 12px rgba(0,0,0,0.10), 0 1px 3px rgba(0,0,0,0.06)",
+        boxShadow: "3px 4px 12px rgba(0,0,0,0.10)",
       }}
       variants={cardVariants}
       initial="hidden"
@@ -179,7 +203,6 @@ export function WeatherCard({
       custom={{ rotate, delay }}
       whileHover={{ rotate: 0, scale: 1.03, transition: { duration: 0.2 } }}
     >
-      {/* Tape strip */}
       <div
         className="absolute -top-3 left-1/2 w-10 h-5 rounded-sm opacity-60"
         style={{
@@ -217,21 +240,19 @@ export function LaundryScoreCard({
   loading,
 }: LaundryScoreCardProps) {
   const colors = scoreColor(score ?? 0);
-
   return (
     <motion.div
       className="relative bg-white rounded-sm"
       style={{
         padding: "1.5rem 1.5rem 2.5rem",
         border: "1px solid #E8E3D8",
-        boxShadow: "4px 6px 18px rgba(0,0,0,0.12), 0 1px 4px rgba(0,0,0,0.06)",
+        boxShadow: "4px 6px 18px rgba(0,0,0,0.12)",
       }}
       variants={cardVariants}
       initial="hidden"
       animate="visible"
       custom={{ rotate: -1, delay: 0.1 }}
     >
-      {/* Tape */}
       <div
         className="absolute -top-3 left-1/2 w-14 h-5 rounded-sm opacity-60"
         style={{
@@ -239,7 +260,6 @@ export function LaundryScoreCard({
           transform: "translateX(-50%) rotate(-0.5deg)",
         }}
       />
-
       <div className="flex flex-col items-center gap-3 text-center">
         <p
           className="text-xs font-semibold tracking-widest uppercase text-[#A49880]"
@@ -247,7 +267,6 @@ export function LaundryScoreCard({
         >
           Today's Dry-Score
         </p>
-
         {loading ? (
           <div className="w-24 h-24 rounded-full border-4 border-[#E8E3D8] animate-pulse bg-[#F5F2EB]" />
         ) : (
@@ -278,14 +297,12 @@ export function LaundryScoreCard({
             </span>
           </motion.div>
         )}
-
         <p
           className="text-base font-bold text-[#3D3529]"
           style={{ fontFamily: "'Playfair Display', serif" }}
         >
           {loading ? "Calculating…" : label}
         </p>
-
         {quickDry && !loading && (
           <motion.span
             className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold"
@@ -302,7 +319,6 @@ export function LaundryScoreCard({
             💨 Quick Dry Mode
           </motion.span>
         )}
-
         {!loading && tips && tips.length > 0 && (
           <ul className="mt-2 space-y-1.5 text-left w-full">
             {tips.map((tip, i) => (
@@ -320,6 +336,108 @@ export function LaundryScoreCard({
           </ul>
         )}
       </div>
+    </motion.div>
+  );
+}
+
+// ─── ForecastCard ─────────────────────────────────────────────────────────────
+
+export function ForecastCard({ days, loading }: ForecastCardProps) {
+  return (
+    <motion.div
+      className="relative bg-white rounded-sm"
+      style={{
+        border: "1px solid #E8E3D8",
+        boxShadow: "3px 4px 14px rgba(0,0,0,0.08)",
+        transform: "rotate(-0.3deg)",
+        padding: "1.5rem 1.5rem 2rem",
+      }}
+      initial={{ opacity: 0, y: 24 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.5, delay: 0.35 }}
+    >
+      <div
+        className="absolute -top-3 left-1/2 w-16 h-5 rounded-sm opacity-60"
+        style={{
+          background: "rgba(210,195,160,0.85)",
+          transform: "translateX(-50%) rotate(0.3deg)",
+        }}
+      />
+      <p
+        className="text-xs font-bold tracking-widest uppercase text-[#A49880] mb-4"
+        style={{ fontFamily: "'Courier Prime', monospace" }}
+      >
+        📅 5-Day Laundry Forecast
+      </p>
+
+      {loading ? (
+        <div className="grid grid-cols-5 gap-3">
+          {Array.from({ length: 5 }).map((_, i) => (
+            <div key={i} className="animate-pulse rounded bg-[#EDE8DF] h-32" />
+          ))}
+        </div>
+      ) : (
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3">
+          {days.map((day, i) => {
+            const colors = scoreColor(day.score);
+            return (
+              <motion.div
+                key={day.date}
+                className="flex flex-col items-center gap-1.5 p-3 rounded-sm text-center"
+                style={{
+                  background: colors.bg,
+                  border: `1px solid ${colors.ring}`,
+                }}
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: 0.08 * i }}
+                whileHover={{ scale: 1.05, transition: { duration: 0.15 } }}
+              >
+                <p
+                  className="text-xs font-bold text-[#3D3529]"
+                  style={{ fontFamily: "'Courier Prime', monospace" }}
+                >
+                  {day.date}
+                </p>
+                <span className="text-2xl">
+                  {conditionEmoji(day.condition)}
+                </span>
+                <p className="text-xs text-[#6B6050]">
+                  {day.tempMax}° / {day.tempMin}°
+                </p>
+                <div
+                  className="px-2 py-0.5 rounded-full mt-0.5"
+                  style={{
+                    background: "white",
+                    border: `1px solid ${colors.ring}`,
+                  }}
+                >
+                  <span
+                    className="text-xs font-black"
+                    style={{
+                      color: colors.text,
+                      fontFamily: "'Playfair Display', serif",
+                    }}
+                  >
+                    {day.score}/10
+                  </span>
+                </div>
+                <div className="w-full mt-1 space-y-0.5">
+                  <p className="text-[10px] text-[#A49880]">
+                    💧 {day.humidity}%
+                  </p>
+                  <p className="text-[10px] text-[#A49880]">
+                    💨 {day.windSpeed}km/h
+                  </p>
+                  <p className="text-[10px] text-[#A49880]">
+                    🌦 {day.precipitation}%
+                  </p>
+                </div>
+              </motion.div>
+            );
+          })}
+        </div>
+      )}
     </motion.div>
   );
 }

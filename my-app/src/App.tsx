@@ -3,9 +3,11 @@ import { motion, AnimatePresence } from "framer-motion";
 import {
   WeatherCard,
   LaundryScoreCard,
+  ForecastCard,
   calcLaundryScore,
 } from "./components/WeatherCard";
-import type { LaundryScoreResult } from "./components/WeatherCard";
+import type { LaundryScoreResult, ForecastDay } from "./components/WeatherCard";
+import { Autocomplete } from "./components/Autocomplete";
 import { saveHistory, fetchHistory } from "./lib/supabaseClient";
 import type { HistoryEntry } from "./lib/supabaseClient";
 
@@ -26,7 +28,7 @@ interface WeatherData {
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
-const OWM_KEY = (import.meta.env.VITE_OPENWEATHER_KEY as string) ?? "";
+const OWM_KEY = import.meta.env.VITE_OPENWEATHER_KEY ?? "";
 const OWM_BASE = "https://api.openweathermap.org/data/2.5";
 
 function conditionEmoji(condition = ""): string {
@@ -50,15 +52,65 @@ function windBeaufort(kmh: number): string {
   return "Strong";
 }
 
-// ─── Skeleton ─────────────────────────────────────────────────────────────────
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function parseForecastDays(list: any[]): ForecastDay[] {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const byDay: Record<string, any[]> = {};
+  for (const slot of list) {
+    const date = new Date(slot.dt * 1000);
+    const key = date.toLocaleDateString("en-AU", {
+      weekday: "short",
+      day: "numeric",
+      month: "short",
+    });
+    if (!byDay[key]) byDay[key] = [];
+    byDay[key].push(slot);
+  }
+  return Object.entries(byDay)
+    .slice(0, 5)
+    .map(([date, slots]) => {
+      const temps = slots.map((s) => s.main.temp);
+      const humidity = Math.round(
+        slots.reduce((a: number, s: any) => a + s.main.humidity, 0) /
+          slots.length
+      );
+      const wind = Math.round(
+        (slots.reduce((a: number, s: any) => a + s.wind.speed, 0) /
+          slots.length) *
+          3.6
+      );
+      const precip = Math.round(
+        Math.max(...slots.map((s: any) => (s.pop ?? 0) * 100))
+      );
+      const condition = slots[Math.floor(slots.length / 2)].weather[0].main;
+      const tempAvg = Math.round(
+        temps.reduce((a: number, b: number) => a + b, 0) / temps.length
+      );
+      const { score } = calcLaundryScore({
+        humidity,
+        windSpeed: wind,
+        condition,
+        temperature: tempAvg,
+        precipitation: precip,
+      });
+      return {
+        date,
+        condition,
+        tempMin: Math.round(Math.min(...temps)),
+        tempMax: Math.round(Math.max(...temps)),
+        humidity,
+        windSpeed: wind,
+        precipitation: precip,
+        score,
+      };
+    });
+}
 
 function Skeleton({ className }: { className?: string }) {
   return (
     <div className={`animate-pulse rounded bg-[#EDE8DF] ${className ?? ""}`} />
   );
 }
-
-// ─── Page Transition Variants ─────────────────────────────────────────────────
 
 const pageVariants = {
   hidden: { opacity: 0, y: 20 },
@@ -76,6 +128,7 @@ export default function App() {
   const [city, setCity] = useState("");
   const [weather, setWeather] = useState<WeatherData | null>(null);
   const [score, setScore] = useState<LaundryScoreResult | null>(null);
+  const [forecast, setForecast] = useState<ForecastDay[]>([]);
   const [history, setHistory] = useState<HistoryEntry[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -89,11 +142,8 @@ export default function App() {
     async (searchCity?: string) => {
       const target = (searchCity ?? city).trim();
       if (!target) return;
-
       if (!OWM_KEY) {
-        setError(
-          "Add VITE_OPENWEATHER_KEY to your .env file to fetch live data."
-        );
+        setError("Add VITE_OPENWEATHER_KEY to your .env file.");
         return;
       }
 
@@ -101,6 +151,7 @@ export default function App() {
       setError("");
       setWeather(null);
       setScore(null);
+      setForecast([]);
 
       try {
         const res = await fetch(
@@ -116,20 +167,18 @@ export default function App() {
         }
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const data: any = await res.json();
+        const { lat, lon } = data.coord;
 
+        const fcRes = await fetch(
+          `${OWM_BASE}/forecast?lat=${lat}&lon=${lon}&units=metric&appid=${OWM_KEY}`
+        );
+        let forecastDays: ForecastDay[] = [];
         let precipChance = 0;
-        try {
-          const { lat, lon } = data.coord;
-          const fcRes = await fetch(
-            `${OWM_BASE}/forecast?lat=${lat}&lon=${lon}&cnt=1&units=metric&appid=${OWM_KEY}`
-          );
-          if (fcRes.ok) {
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            const fcData: any = await fcRes.json();
-            precipChance = Math.round((fcData.list?.[0]?.pop ?? 0) * 100);
-          }
-        } catch {
-          // precipitation is optional
+        if (fcRes.ok) {
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          const fcData: any = await fcRes.json();
+          precipChance = Math.round((fcData.list?.[0]?.pop ?? 0) * 100);
+          forecastDays = parseForecastDays(fcData.list ?? []);
         }
 
         const windKmh = Math.round((data.wind?.speed ?? 0) * 3.6);
@@ -160,6 +209,7 @@ export default function App() {
 
         setWeather(weatherObj);
         setScore(laundry);
+        setForecast(forecastDays);
         setHasFetched(true);
 
         await saveHistory({
@@ -172,25 +222,15 @@ export default function App() {
           laundry_score: laundry.score,
           user_id: null,
         });
-
-        const updated = await fetchHistory(8);
-        setHistory(updated);
+        fetchHistory(8).then(setHistory);
       } catch (e) {
-        setError(
-          (e as Error).message || "Something went wrong. Please try again."
-        );
+        setError((e as Error).message || "Something went wrong.");
       } finally {
         setLoading(false);
       }
     },
     [city]
   );
-
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === "Enter") handleSearch();
-  };
-
-  // ── Render ─────────────────────────────────────────────────────────────────
 
   return (
     <div
@@ -203,7 +243,7 @@ export default function App() {
     >
       <style>{`@import url('https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;900&family=Courier+Prime:wght@400;700&family=Lato:wght@300;400;700&display=swap');`}</style>
 
-      {/* ── Header ── */}
+      {/* Header */}
       <header className="w-full px-6 py-8 text-center">
         <motion.div
           initial={{ opacity: 0, y: -16 }}
@@ -233,7 +273,6 @@ export default function App() {
         </motion.div>
       </header>
 
-      {/* ── Main grid ── */}
       <main className="max-w-6xl mx-auto px-4 pb-16">
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6 md:gap-8 items-start">
           {/* COL 1: Search + History */}
@@ -250,6 +289,8 @@ export default function App() {
                 border: "1px solid #E8E3D8",
                 boxShadow: "3px 4px 12px rgba(0,0,0,0.09)",
                 transform: "rotate(-1deg)",
+                zIndex: 10,
+                overflow: "visible",
               }}
             >
               <div
@@ -265,14 +306,17 @@ export default function App() {
               >
                 Search a city
               </p>
-              <input
-                type="text"
+
+              {/* ── Autocomplete ── */}
+              <Autocomplete
                 value={city}
-                onChange={(e) => setCity(e.target.value)}
-                onKeyDown={handleKeyDown}
-                placeholder="e.g. London, Tokyo…"
-                className="w-full bg-[#FDFCF8] border border-[#DDD8CE] rounded-sm px-3 py-2 text-sm text-[#3D3529] placeholder-[#C4B9A8] focus:outline-none focus:border-[#6BAE75] transition-colors"
+                onChange={setCity}
+                onSelect={setCity}
+                onSearch={() => handleSearch()}
+                loading={loading}
+                apiKey={OWM_KEY}
               />
+
               <button
                 onClick={() => handleSearch()}
                 disabled={loading}
@@ -285,6 +329,7 @@ export default function App() {
               >
                 {loading ? "Fetching…" : "✦ Check Weather"}
               </button>
+
               {error && (
                 <p
                   className="mt-2 text-xs text-red-500"
@@ -303,6 +348,7 @@ export default function App() {
                   border: "1px solid #E8E3D8",
                   boxShadow: "2px 3px 10px rgba(0,0,0,0.07)",
                   transform: "rotate(0.5deg)",
+                  zIndex: 1,
                 }}
               >
                 <div
@@ -358,7 +404,7 @@ export default function App() {
             )}
           </motion.aside>
 
-          {/* COL 2: Main Weather */}
+          {/* COL 2: Current Weather */}
           <section className="flex flex-col gap-5">
             <AnimatePresence mode="wait">
               {!hasFetched && !loading ? (
@@ -403,10 +449,9 @@ export default function App() {
                 >
                   <Skeleton className="h-40 w-full" />
                   <div className="grid grid-cols-2 gap-3">
-                    <Skeleton className="h-24" />
-                    <Skeleton className="h-24" />
-                    <Skeleton className="h-24" />
-                    <Skeleton className="h-24" />
+                    {[0, 1, 2, 3].map((i) => (
+                      <Skeleton key={i} className="h-24" />
+                    ))}
                   </div>
                 </motion.div>
               ) : weather ? (
@@ -418,7 +463,6 @@ export default function App() {
                   exit="exit"
                   className="flex flex-col gap-4"
                 >
-                  {/* City header */}
                   <div
                     className="relative bg-white rounded-sm p-5 text-center"
                     style={{
@@ -450,8 +494,6 @@ export default function App() {
                       {weather.description}
                     </p>
                   </div>
-
-                  {/* Metric grid */}
                   <div className="grid grid-cols-2 gap-3">
                     <WeatherCard
                       icon="🌡️"
@@ -503,7 +545,7 @@ export default function App() {
             </AnimatePresence>
           </section>
 
-          {/* COL 3: Dry-Score + Tips */}
+          {/* COL 3: Score + Legend + Tips */}
           <motion.aside
             className="flex flex-col gap-5"
             initial={{ opacity: 0, x: 20 }}
@@ -518,7 +560,6 @@ export default function App() {
               loading={loading}
             />
 
-            {/* Score legend */}
             <div
               className="relative bg-white rounded-sm p-4"
               style={{
@@ -563,7 +604,6 @@ export default function App() {
               ))}
             </div>
 
-            {/* General tips */}
             <div
               className="relative bg-[#F5F0E8] rounded-sm p-4"
               style={{
@@ -602,6 +642,15 @@ export default function App() {
             </div>
           </motion.aside>
         </div>
+
+        {/* 5-Day Forecast */}
+        <AnimatePresence>
+          {(hasFetched || loading) && (
+            <div className="mt-8">
+              <ForecastCard days={forecast} loading={loading} />
+            </div>
+          )}
+        </AnimatePresence>
       </main>
 
       <footer className="text-center pb-8">
