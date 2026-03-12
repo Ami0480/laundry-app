@@ -1,18 +1,4 @@
-import { createClient } from "@supabase/supabase-js";
-
-const supabaseUrl = import.meta.env.VITE_SUPABASE_URL as string;
-const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string;
-
-if (!supabaseUrl || !supabaseAnonKey) {
-  console.warn(
-    "⚠️ Supabase env vars not set. Add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY to your .env file."
-  );
-}
-
-export const supabase = createClient(
-  supabaseUrl ?? "https://placeholder.supabase.co",
-  supabaseAnonKey ?? "placeholder-key"
-);
+const STORAGE_KEY = "laundry_history";
 
 export interface HistoryEntry {
   id?: number;
@@ -27,31 +13,36 @@ export interface HistoryEntry {
   searched_at?: string;
 }
 
+function loadAll(): HistoryEntry[] {
+  try {
+    return JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "[]");
+  } catch {
+    return [];
+  }
+}
+
+function saveAll(entries: HistoryEntry[]) {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(entries));
+}
+
 export async function saveHistory(
   entry: Omit<HistoryEntry, "id" | "searched_at">
 ): Promise<HistoryEntry | null> {
-  const { data, error } = await supabase
-    .from("history")
-    .insert([{ ...entry, searched_at: new Date().toISOString() }])
-    .select();
-
-  if (error) {
-    console.error("Supabase insert error:", error.message);
-    return null;
-  }
-  return data?.[0] ?? null;
+  const entries = loadAll();
+  const newEntry: HistoryEntry = {
+    ...entry,
+    id: Date.now(),
+    searched_at: new Date().toISOString(),
+  };
+  entries.unshift(newEntry);
+  saveAll(entries);
+  return newEntry;
 }
 
 export async function fetchHistory(limit = 10): Promise<HistoryEntry[]> {
-  const { data, error } = await supabase
-    .from("history")
-    .select("*")
-    .order("searched_at", { ascending: false })
-    .limit(limit);
-
-  if (error) {
-    console.error("Supabase fetch error:", error.message);
-    return [];
-  }
-  return data ?? [];
+  return loadAll()
+    .sort((a, b) =>
+      (b.searched_at ?? "").localeCompare(a.searched_at ?? "")
+    )
+    .slice(0, limit);
 }
