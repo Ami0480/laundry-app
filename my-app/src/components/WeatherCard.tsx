@@ -49,6 +49,15 @@ interface LaundryScoreCardProps {
   tips?: string[];
   quickDry?: boolean;
   loading: boolean;
+  // mobile weather summary
+  city?: string;
+  country?: string;
+  condition?: string;
+  temperature?: number;
+  feelsLike?: number;
+  humidity?: number;
+  windSpeed?: number;
+  precipitation?: number;
 }
 
 interface ForecastCardProps {
@@ -238,6 +247,14 @@ export function LaundryScoreCard({
   tips,
   quickDry,
   loading,
+  city,
+  country,
+  condition,
+  temperature,
+  feelsLike,
+  humidity,
+  windSpeed,
+  precipitation,
 }: LaundryScoreCardProps) {
   const colors = scoreColor(score ?? 0);
   return (
@@ -261,6 +278,38 @@ export function LaundryScoreCard({
         }}
       />
       <div className="flex flex-col items-center gap-3 text-center">
+        {/* Mobile-only city + weather summary */}
+        {city && !loading && (
+          <div className="md:hidden w-full mb-1">
+            <p
+              className="text-lg font-black text-[#3D3529] leading-tight"
+              style={{ fontFamily: "'Playfair Display', serif" }}
+            >
+              {conditionEmoji(condition)} {city}{country ? `, ${country}` : ""}
+            </p>
+            <p
+              className="text-2xl font-black text-[#3D3529] mt-1"
+              style={{ fontFamily: "'Playfair Display', serif" }}
+            >
+              {temperature}°C
+              <span className="text-sm font-normal text-[#A49880] ml-1">
+                feels like {feelsLike}°C
+              </span>
+            </p>
+            <div className="flex justify-center gap-4 mt-2">
+              <span className="text-xs text-[#6B6050]" style={{ fontFamily: "'Courier Prime', monospace" }}>
+                💧 {humidity}%
+              </span>
+              <span className="text-xs text-[#6B6050]" style={{ fontFamily: "'Courier Prime', monospace" }}>
+                💨 {windSpeed} km/h
+              </span>
+              <span className="text-xs text-[#6B6050]" style={{ fontFamily: "'Courier Prime', monospace" }}>
+                🌦️ {precipitation}%
+              </span>
+            </div>
+            <div className="w-full h-px bg-[#E8E3D8] mt-3" />
+          </div>
+        )}
         <p
           className="text-xs font-semibold tracking-widest uppercase text-[#A49880]"
           style={{ fontFamily: "'Courier Prime', monospace" }}
