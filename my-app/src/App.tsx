@@ -133,9 +133,27 @@ export default function App() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [hasFetched, setHasFetched] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [tipsOpen, setTipsOpen] = useState(false);
+  const [legendOpen, setLegendOpen] = useState(false);
+  const [homeCity, setHomeCity] = useState<string>(
+    () => localStorage.getItem("homeCity") ?? ""
+  );
 
   useEffect(() => {
     fetchHistory(8).then(setHistory);
+  }, []);
+
+  const saveHomeCity = useCallback((cityName: string) => {
+    localStorage.setItem("homeCity", cityName);
+    setHomeCity(cityName);
+  }, []);
+
+  // Auto-load home city on first mount
+  useEffect(() => {
+    const saved = localStorage.getItem("homeCity");
+    if (saved) handleSearch(saved);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const handleSearch = useCallback(
@@ -243,6 +261,25 @@ export default function App() {
     >
       <style>{`@import url('https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;900&family=Courier+Prime:wght@400;700&family=Lato:wght@300;400;700&display=swap');`}</style>
 
+      {/* Home Button */}
+      {homeCity && (
+        <button
+          onClick={() => handleSearch(homeCity)}
+          disabled={loading}
+          className="fixed top-4 left-4 z-50 flex items-center gap-1.5 px-3 py-1.5 rounded-sm text-xs font-bold tracking-wider transition-all active:scale-95"
+          style={{
+            background: "#FDFCF8",
+            border: "1px solid #E8E3D8",
+            boxShadow: "2px 3px 8px rgba(0,0,0,0.09)",
+            color: "#A49880",
+            fontFamily: "'Courier Prime', monospace",
+            letterSpacing: "0.1em",
+          }}
+        >
+          ⌂ {homeCity}
+        </button>
+      )}
+
       {/* Header */}
       <header className="w-full px-6 py-8 text-center">
         <motion.div
@@ -268,7 +305,8 @@ export default function App() {
             className="mt-3 text-sm text-[#9C8E78] max-w-xs mx-auto leading-relaxed"
             style={{ fontWeight: 300 }}
           >
-            Find out if today is a good day to hang your clothes outside.
+            Find out if today is a good day <br />
+            to hang your clothes outside.
           </p>
         </motion.div>
       </header>
@@ -315,6 +353,7 @@ export default function App() {
                 onSearch={() => handleSearch()}
                 loading={loading}
                 apiKey={OWM_KEY}
+                dimmed={hasFetched}
               />
 
               <button
@@ -330,6 +369,22 @@ export default function App() {
                 {loading ? "Fetching…" : "✦ Check Weather"}
               </button>
 
+              {weather && (
+                <button
+                  onClick={() => saveHomeCity(weather.city)}
+                  className="mt-2 w-full py-1.5 rounded-sm text-xs font-bold tracking-wider transition-all active:scale-95"
+                  style={{
+                    background: homeCity === weather.city ? "#F0F7F1" : "#FDFCF8",
+                    border: `1px solid ${homeCity === weather.city ? "#6BAE75" : "#E8E3D8"}`,
+                    color: homeCity === weather.city ? "#3B7A47" : "#A49880",
+                    fontFamily: "'Courier Prime', monospace",
+                    letterSpacing: "0.1em",
+                  }}
+                >
+                  {homeCity === weather.city ? "⌂ Home city set!" : "⌂ Set as Home"}
+                </button>
+              )}
+
               {error && (
                 <p
                   className="mt-2 text-xs text-red-500"
@@ -338,6 +393,72 @@ export default function App() {
                   ⚠ {error}
                 </p>
               )}
+            </div>
+
+            {/* Laundry Score */}
+            <LaundryScoreCard
+              score={score?.score}
+              label={score?.label}
+              tips={score?.tips}
+              quickDry={score?.quickDry}
+              loading={loading}
+              city={weather?.city}
+              country={weather?.country}
+              condition={weather?.condition}
+              temperature={weather?.temperature}
+              feelsLike={weather?.feelsLike}
+              humidity={weather?.humidity}
+              windSpeed={weather?.windSpeed}
+              precipitation={weather?.precipitation}
+            />
+
+            {/* Score Legend */}
+            <div
+              className="relative bg-white rounded-sm p-4"
+              style={{
+                border: "1px solid #E8E3D8",
+                boxShadow: "2px 3px 10px rgba(0,0,0,0.07)",
+                transform: "rotate(1deg)",
+              }}
+            >
+              <div
+                className="absolute -top-3 right-6 w-10 h-5 rounded-sm opacity-50"
+                style={{
+                  background: "rgba(210,195,160,0.85)",
+                  transform: "rotate(2deg)",
+                }}
+              />
+              <button
+                className="flex items-center justify-between w-full md:cursor-default"
+                onClick={() => setLegendOpen((o) => !o)}
+                style={{ fontFamily: "'Courier Prime', monospace" }}
+              >
+                <p className="text-xs font-bold tracking-widest uppercase text-[#A49880]">
+                  Score legend
+                </p>
+                <span className="text-[#A49880] text-xs md:hidden">
+                  {legendOpen ? "▲" : "▼"}
+                </span>
+              </button>
+              <div className={`${legendOpen ? "block" : "hidden"} md:block mt-3`}>
+                {[
+                  { range: "8–10", label: "Perfect day to hang!", dot: "#6BAE75" },
+                  { range: "6–7", label: "Good conditions", dot: "#A8C070" },
+                  { range: "4–5", label: "Possible, not ideal", dot: "#E2B85A" },
+                  { range: "2–3", label: "Better to wait", dot: "#E2855A" },
+                  { range: "0–1", label: "Don't hang today!", dot: "#C0556A" },
+                ].map(({ range, label, dot }) => (
+                  <div key={range} className="flex items-center gap-2 mb-1.5">
+                    <div
+                      className="w-2.5 h-2.5 rounded-full shrink-0"
+                      style={{ background: dot }}
+                    />
+                    <span className="text-xs text-[#3D3529]">
+                      <strong>{range}</strong> — {label}
+                    </span>
+                  </div>
+                ))}
+              </div>
             </div>
 
             {/* History card */}
@@ -358,48 +479,60 @@ export default function App() {
                     transform: "rotate(-1deg)",
                   }}
                 />
-                <p
-                  className="text-xs font-bold tracking-widest uppercase text-[#A49880] mb-3"
+                <button
+                  className="flex items-center justify-between w-full md:cursor-default"
+                  onClick={() => setHistoryOpen((o) => !o)}
                   style={{ fontFamily: "'Courier Prime', monospace" }}
                 >
-                  Recent lookups
-                </p>
-                <ul className="space-y-2">
-                  {history.map((h, i) => (
-                    <li
-                      key={h.id ?? i}
-                      className="flex items-center justify-between gap-2 cursor-pointer group"
-                      onClick={() => {
-                        setCity(h.city);
-                        handleSearch(h.city);
-                      }}
-                    >
-                      <span className="text-sm text-[#5C5244] group-hover:text-[#6BAE75] transition-colors truncate">
-                        {h.city}
-                      </span>
-                      <span
-                        className="text-xs font-bold shrink-0 px-2 py-0.5 rounded-full"
-                        style={{
-                          background:
-                            h.laundry_score >= 7
-                              ? "#F0F7F1"
-                              : h.laundry_score >= 4
-                              ? "#FDF6E3"
-                              : "#FDEAED",
-                          color:
-                            h.laundry_score >= 7
-                              ? "#3B7A47"
-                              : h.laundry_score >= 4
-                              ? "#8A6A10"
-                              : "#7A1E2E",
-                          fontFamily: "'Courier Prime', monospace",
+                  <p className="text-xs font-bold tracking-widest uppercase text-[#A49880]">
+                    Recent lookups
+                  </p>
+                  <span className="text-[#A49880] text-xs md:hidden">
+                    {historyOpen ? "▲" : "▼"}
+                  </span>
+                </button>
+                <div
+                  className={`${
+                    historyOpen ? "block" : "hidden"
+                  } md:block mt-3`}
+                >
+                  <ul className="space-y-2">
+                    {history.map((h, i) => (
+                      <li
+                        key={h.id ?? i}
+                        className="flex items-center justify-between gap-2 cursor-pointer group"
+                        onClick={() => {
+                          setCity(h.city);
+                          handleSearch(h.city);
                         }}
                       >
-                        {h.laundry_score}/10
-                      </span>
-                    </li>
-                  ))}
-                </ul>
+                        <span className="text-sm text-[#5C5244] group-hover:text-[#6BAE75] transition-colors truncate">
+                          {h.city}
+                        </span>
+                        <span
+                          className="text-xs font-bold shrink-0 px-2 py-0.5 rounded-full"
+                          style={{
+                            background:
+                              h.laundry_score >= 7
+                                ? "#F0F7F1"
+                                : h.laundry_score >= 4
+                                ? "#FDF6E3"
+                                : "#FDEAED",
+                            color:
+                              h.laundry_score >= 7
+                                ? "#3B7A47"
+                                : h.laundry_score >= 4
+                                ? "#8A6A10"
+                                : "#7A1E2E",
+                            fontFamily: "'Courier Prime', monospace",
+                          }}
+                        >
+                          {h.laundry_score}/10
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
               </div>
             )}
           </motion.aside>
@@ -414,7 +547,7 @@ export default function App() {
                   initial="hidden"
                   animate="visible"
                   exit="exit"
-                  className="relative bg-white rounded-sm p-8 text-center"
+                  className="hidden md:block relative bg-white rounded-sm p-8 text-center"
                   style={{
                     border: "1px solid #E8E3D8",
                     boxShadow: "3px 4px 14px rgba(0,0,0,0.08)",
@@ -445,7 +578,7 @@ export default function App() {
                   initial="hidden"
                   animate="visible"
                   exit="exit"
-                  className="flex flex-col gap-4"
+                  className="hidden md:flex flex-col gap-4"
                 >
                   <Skeleton className="h-40 w-full" />
                   <div className="grid grid-cols-2 gap-3">
@@ -464,7 +597,7 @@ export default function App() {
                   className="flex flex-col gap-4"
                 >
                   <div
-                    className="relative bg-white rounded-sm p-5 text-center"
+                    className="hidden md:block relative bg-white rounded-sm p-5 text-center"
                     style={{
                       border: "1px solid #E8E3D8",
                       boxShadow: "3px 4px 14px rgba(0,0,0,0.09)",
@@ -494,7 +627,7 @@ export default function App() {
                       {weather.description}
                     </p>
                   </div>
-                  <div className="grid grid-cols-2 gap-3">
+                  <div className="hidden md:grid grid-cols-2 gap-3">
                     <WeatherCard
                       icon="🌡️"
                       label="Temperature"
@@ -545,65 +678,13 @@ export default function App() {
             </AnimatePresence>
           </section>
 
-          {/* COL 3: Score + Legend + Tips */}
+          {/* COL 3: Tips */}
           <motion.aside
             className="flex flex-col gap-5"
             initial={{ opacity: 0, x: 20 }}
             animate={{ opacity: 1, x: 0 }}
             transition={{ duration: 0.5, delay: 0.2 }}
           >
-            <LaundryScoreCard
-              score={score?.score}
-              label={score?.label}
-              tips={score?.tips}
-              quickDry={score?.quickDry}
-              loading={loading}
-            />
-
-            <div
-              className="relative bg-white rounded-sm p-4"
-              style={{
-                border: "1px solid #E8E3D8",
-                boxShadow: "2px 3px 10px rgba(0,0,0,0.07)",
-                transform: "rotate(1deg)",
-              }}
-            >
-              <div
-                className="absolute -top-3 right-6 w-10 h-5 rounded-sm opacity-50"
-                style={{
-                  background: "rgba(210,195,160,0.85)",
-                  transform: "rotate(2deg)",
-                }}
-              />
-              <p
-                className="text-xs font-bold tracking-widest uppercase text-[#A49880] mb-3"
-                style={{ fontFamily: "'Courier Prime', monospace" }}
-              >
-                Score legend
-              </p>
-              {[
-                {
-                  range: "8–10",
-                  label: "Perfect day to hang!",
-                  dot: "#6BAE75",
-                },
-                { range: "6–7", label: "Good conditions", dot: "#A8C070" },
-                { range: "4–5", label: "Possible, not ideal", dot: "#E2B85A" },
-                { range: "2–3", label: "Better to wait", dot: "#E2855A" },
-                { range: "0–1", label: "Don't hang today!", dot: "#C0556A" },
-              ].map(({ range, label, dot }) => (
-                <div key={range} className="flex items-center gap-2 mb-1.5">
-                  <div
-                    className="w-2.5 h-2.5 rounded-full shrink-0"
-                    style={{ background: dot }}
-                  />
-                  <span className="text-xs text-[#3D3529]">
-                    <strong>{range}</strong> — {label}
-                  </span>
-                </div>
-              ))}
-            </div>
-
             <div
               className="relative bg-[#F5F0E8] rounded-sm p-4"
               style={{
@@ -619,26 +700,34 @@ export default function App() {
                   transform: "rotate(-1deg)",
                 }}
               />
-              <p
-                className="text-xs font-bold tracking-widest uppercase text-[#A49880] mb-2"
+              <button
+                className="flex items-center justify-between w-full md:cursor-default"
+                onClick={() => setTipsOpen((o) => !o)}
                 style={{ fontFamily: "'Courier Prime', monospace" }}
               >
-                General tips
-              </p>
-              {[
-                "🕗 Hang laundry in the morning for maximum drying time.",
-                "🌬️ Hang items perpendicular to the wind for faster drying.",
-                "👕 Shake garments before hanging to reduce wrinkles.",
-                "☁️ Overcast ≠ bad — if humidity is low, clothes still dry.",
-              ].map((tip, i) => (
-                <p
-                  key={i}
-                  className="text-xs text-[#6B6050] leading-snug mb-1.5"
-                  style={{ fontFamily: "'Courier Prime', monospace" }}
-                >
-                  {tip}
+                <p className="text-xs font-bold tracking-widest uppercase text-[#A49880]">
+                  General tips
                 </p>
-              ))}
+                <span className="text-[#A49880] text-xs md:hidden">
+                  {tipsOpen ? "▲" : "▼"}
+                </span>
+              </button>
+              <div className={`${tipsOpen ? "block" : "hidden"} md:block mt-2`}>
+                {[
+                  "🕗 Hang laundry in the morning for maximum drying time.",
+                  "🌬️ Hang items perpendicular to the wind for faster drying.",
+                  "👕 Shake garments before hanging to reduce wrinkles.",
+                  "☁️ Overcast ≠ bad — if humidity is low, clothes still dry.",
+                ].map((tip, i) => (
+                  <p
+                    key={i}
+                    className="text-xs text-[#6B6050] leading-snug mb-1.5"
+                    style={{ fontFamily: "'Courier Prime', monospace" }}
+                  >
+                    {tip}
+                  </p>
+                ))}
+              </div>
             </div>
           </motion.aside>
         </div>
@@ -658,7 +747,7 @@ export default function App() {
           className="text-xs text-[#C4B9A8]"
           style={{ fontFamily: "'Courier Prime', monospace" }}
         >
-          ✦ Laundry Weather — powered by OpenWeather & Supabase ✦
+          ✦ Laundry Weather — powered by Ami✦
         </p>
       </footer>
     </div>

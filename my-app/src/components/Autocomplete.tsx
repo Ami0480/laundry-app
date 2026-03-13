@@ -16,6 +16,7 @@ interface AutocompleteProps {
   onSearch: () => void;
   loading: boolean;
   apiKey: string;
+  dimmed?: boolean;
 }
 
 function useDebounce<T>(value: T, delay: number): T {
@@ -34,11 +35,13 @@ export function Autocomplete({
   onSearch,
   loading: _loading,
   apiKey,
+  dimmed,
 }: AutocompleteProps) {
   const [suggestions, setSuggestions] = useState<GeoResult[]>([]);
   const [open, setOpen] = useState(false);
   const [highlighted, setHighlighted] = useState(-1);
   const [fetching, setFetching] = useState(false);
+  const [focused, setFocused] = useState(false);
   const wrapperRef = useRef<HTMLDivElement>(null);
   const debouncedValue = useDebounce(value, 300);
 
@@ -104,9 +107,8 @@ export function Autocomplete({
       setSuggestions([]);
       setOpen(false);
       onSelect(geo.name);
-      setTimeout(() => onSearch(), 50);
     },
-    [onChange, onSelect, onSearch]
+    [onChange, onSelect]
   );
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -146,10 +148,12 @@ export function Autocomplete({
           value={value}
           onChange={(e) => onChange(e.target.value)}
           onKeyDown={handleKeyDown}
-          onFocus={() => suggestions.length > 0 && setOpen(true)}
+          onFocus={() => { setFocused(true); suggestions.length > 0 && setOpen(true); }}
+          onBlur={() => setFocused(false)}
           placeholder="e.g. London, Tokyo…"
           autoComplete="off"
-          className="w-full bg-[#FDFCF8] border border-[#DDD8CE] rounded-sm px-3 py-2 pr-8 text-sm text-[#3D3529] placeholder-[#C4B9A8] focus:outline-none focus:border-[#6BAE75] transition-colors"
+          className="w-full bg-[#FDFCF8] border border-[#DDD8CE] rounded-sm px-3 py-2 pr-8 text-sm placeholder-[#C4B9A8] focus:outline-none focus:border-[#6BAE75] transition-colors"
+          style={{ color: dimmed && !focused ? "#C4B9A8" : "#3D3529" }}
         />
         {fetching && (
           <div
